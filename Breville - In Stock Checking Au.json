@@ -1,0 +1,188 @@
+{
+  "name": "Breville - In Stock Checking AU",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "ca5237c5-b172-4963-a5c8-988b7d864e37",
+      "name": "When clicking Execute workflow"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "167ce7c1-006e-499c-9b56-186c5d54fe64",
+      "name": "Get row(s) in sheet"
+    },
+    {
+      "parameters": {
+        "batchSize": 2,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "e355ed7d-bd4e-4115-84b5-a222335c5c43",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "url": "={{ \"https://www.breville.com/en-au/product/\" + $json.SKU }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-AU,en;q=0.9"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        624,
+        0
+      ],
+      "id": "672bfa54-4fac-4f02-9901-d3124856b971",
+      "name": "HTTP Request",
+      "retryOnFail": false,
+      "maxTries": 2,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nfor (const item of $input.all()) {\n  const html = item.json?.data;\n  const originalSku = item.json?.sku || item.json?.SKU || null;\n\n  if (!html || typeof html !== 'string') {\n    results.push({\n      json: {\n        sku: originalSku,\n        status: \"error\",\n        errorReason: \"no_html\",\n        checkedAt: new Date().toISOString()\n      }\n    });\n    continue;\n  }\n\n  const match = html.match(/<script type=\"application\\\\/ld\\\\+json\"[^>]*>([\\\\s\\\\S]*?)<\\\\/script>/i);\n\n  if (!match) {\n    results.push({\n      json: {\n        sku: originalSku,\n        status: \"error\",\n        errorReason: \"no_jsonld\",\n        checkedAt: new Date().toISOString()\n      }\n    });\n    continue;\n  }\n\n  let data;\n\n  try {\n    data = JSON.parse(match[1]);\n  } catch (e) {\n    results.push({\n      json: {\n        sku: originalSku,\n        status: \"error\",\n        errorReason: \"json_parse_failed\",\n        checkedAt: new Date().toISOString()\n      }\n    });\n    continue;\n  }\n\n  const offer = data.offers?.offers?.[0] || data.offers;\n  const inStock = offer?.availability === \"https://schema.org/InStock\";\n\n  if (inStock) continue;\n\n  results.push({\n    json: {\n      sku: data.sku || originalSku,\n      name: data.name,\n      price: offer?.price,\n      status: \"out_of_stock\",\n      availability: offer?.availability,\n      checkedAt: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        -16
+      ],
+      "id": "941ec2f0-08e4-420a-a69d-e36816c277ba",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  return {\n    json: {\n      sku: item.json.sku,\n      status: item.json.status,\n      errorReason: item.json.errorReason || null\n    }\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        -16
+      ],
+      "id": "10716a79-1d29-45f1-b8b1-fc9ee9cea0aa",
+      "name": "Code in JavaScript2"
+    }
+  ],
+  "connections": {
+    "When clicking Execute workflow": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "tags": []
+}
