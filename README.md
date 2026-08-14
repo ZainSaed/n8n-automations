@@ -18,4 +18,5 @@ This repository contains automation projects that integrate Large Language Model
 ## Workflows
 
 - AI SEO HTML Generator for eCommerce Products ✅
+- Stock Checking Automation for E-commerce Products ✅
 - More workflows coming soon...
